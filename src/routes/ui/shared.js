@@ -6,6 +6,25 @@ export const COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 1 week
 export const PORT = process.env.PORT || 3050;
 export const BASE_URL = process.env.BASE_URL || `http://localhost:${PORT}`;
 
+export function requireAdminOrigin(req, res, next) {
+  const origin = req.get('Origin');
+  const site = req.get('Sec-Fetch-Site');
+  const deny = () => res.status(403).send('Same-origin admin request required');
+  if ((site && site !== 'same-origin') || origin === 'null') return deny();
+
+  // A browser's same-origin signal also works behind a tunnel with no public BASE_URL.
+  // Do not infer a public origin from client-supplied forwarding headers.
+  const configured = process.env.BASE_URL;
+  if (site === 'same-origin' && (!configured || origin === undefined)) return next();
+  try {
+    const expected = new URL(configured || `${req.protocol}://${req.get('Host')}`);
+    if (origin && origin === expected.origin) return next();
+  } catch {
+    // Missing or invalid configuration is not proof of origin.
+  }
+  return deny();
+}
+
 /**
  * Derive the base URL from an incoming request.
  * Priority: BASE_URL env > X-Forwarded-* headers > req.protocol/host

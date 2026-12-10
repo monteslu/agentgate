@@ -1,10 +1,9 @@
 import { Router } from 'express';
-import { getAccountCredentials, setAccountCredentials } from '../lib/db.js';
+import { getGoogleAccessToken } from '../lib/googleOAuth.js';
 import { getForwardableHeaders, mergeHeaders } from '../lib/headerUtils.js';
 
 const router = Router();
 const GOOGLE_API = 'https://www.googleapis.com/calendar/v3';
-const GOOGLE_AUTH = 'https://oauth2.googleapis.com';
 
 // Service metadata - exported for /api/agent_start_here and /api/skill
 export const serviceInfo = {
@@ -23,63 +22,12 @@ export const serviceInfo = {
   ]
 };
 
-// Get a valid access token, refreshing if needed
-async function getAccessToken(accountName) {
-  const creds = getAccountCredentials('google_calendar', accountName);
-  if (!creds) {
-    return null;
-  }
-
-  // If we have an access token and it's not expired, use it
-  if (creds.accessToken && creds.expiresAt && Date.now() < creds.expiresAt) {
-    return creds.accessToken;
-  }
-
-  // Need to refresh the token
-  if (!creds.refreshToken) {
-    return null;
-  }
-
-  try {
-    const response = await fetch(`${GOOGLE_AUTH}/token`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
-      },
-      body: new URLSearchParams({
-        client_id: creds.clientId,
-        client_secret: creds.clientSecret,
-        refresh_token: creds.refreshToken,
-        grant_type: 'refresh_token'
-      })
-    });
-
-    if (!response.ok) {
-      console.error('Google token refresh failed:', await response.text());
-      return null;
-    }
-
-    const tokens = await response.json();
-
-    // Store the new tokens
-    setAccountCredentials('google_calendar', accountName, {
-      ...creds,
-      accessToken: tokens.access_token,
-      expiresAt: Date.now() + (tokens.expires_in * 1000) - 60000 // 1 min buffer
-    });
-
-    return tokens.access_token;
-  } catch (error) {
-    console.error('Google token refresh failed:', error);
-    return null;
-  }
-}
 
 // Core read function - used by both Express routes and MCP
 export async function readService(accountName, path, { query = {}, raw: _raw = false, reqHeaders = {} } = {}) {
-  const accessToken = await getAccessToken(accountName);
+  const accessToken = await getGoogleAccessToken('google_calendar', accountName);
   if (!accessToken) {
-    return { status: 401, data: { error: 'Google Calendar account not configured', message: `Set up Google Calendar account "${accountName}" in the admin UI` } };
+    return { status: 401, data: { error: 'Google Calendar authorization is unavailable', message: `Connect or re-authorize Google Calendar account "${accountName}" in the admin UI` } };
   }
 
   const queryString = new URLSearchParams(query).toString();

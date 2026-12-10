@@ -14,6 +14,8 @@ import * as github from './github.js';
 import * as bluesky from './bluesky.js';
 import * as reddit from './reddit.js';
 import * as calendar from './calendar.js';
+import * as gmail from './gmail.js';
+import { registerGoogleOAuth } from './google.js';
 import * as youtube from './youtube.js';
 import * as mastodon from './mastodon.js';
 import * as linkedin from './linkedin.js';
@@ -31,6 +33,7 @@ export const services = [
   mastodon,
   reddit,
   calendar,
+  gmail,
   youtube,
   fitbit,
   jira,
@@ -52,7 +55,7 @@ export const catalog = [
       { id: 'reddit', name: 'Reddit', icon: '🤖', implemented: true },
       { id: 'twitter', name: 'Twitter / X', icon: '🐦', implemented: false },
       { id: 'slack', name: 'Slack', icon: '💬', implemented: false },
-      { id: 'email', name: 'Email', icon: '✉️', implemented: false }
+      { id: 'gmail', name: 'Gmail (read-only)', icon: '✉️', implemented: true }
     ]
   },
   {
@@ -60,7 +63,7 @@ export const catalog = [
     services: [
       { id: 'github', name: 'GitHub', icon: '🐙', implemented: true },
       { id: 'jira', name: 'Jira', icon: '📋', implemented: true },
-      { id: 'calendar', name: 'Calendar', icon: '📅', implemented: true },
+      { id: 'google_calendar', name: 'Calendar', icon: '📅', implemented: true },
       { id: 'notion', name: 'Notion', icon: '📝', implemented: false }
     ]
   },
@@ -106,8 +109,9 @@ export function getServiceModule(serviceId) {
 
 // Register all service routes
 export function registerAllRoutes(router, baseUrl) {
+  registerGoogleOAuth(router, baseUrl, services.flatMap(service => service.googleOAuth ? [service.googleOAuth] : []));
   for (const service of services) {
-    service.registerRoutes(router, baseUrl);
+    service.registerRoutes?.(router, baseUrl);
   }
 }
 

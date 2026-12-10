@@ -2,6 +2,7 @@ import { serviceInfo as githubInfo, readService as githubRead } from '../routes/
 import { serviceInfo as blueskyInfo, readService as blueskyRead } from '../routes/bluesky.js';
 import { serviceInfo as redditInfo, readService as redditRead } from '../routes/reddit.js';
 import { serviceInfo as calendarInfo, readService as calendarRead } from '../routes/calendar.js';
+import { serviceInfo as gmailInfo, readService as gmailRead } from '../routes/gmail.js';
 import { serviceInfo as mastodonInfo, readService as mastodonRead } from '../routes/mastodon.js';
 import { serviceInfo as linkedinInfo, readService as linkedinRead } from '../routes/linkedin.js';
 import { serviceInfo as youtubeInfo, readService as youtubeRead } from '../routes/youtube.js';
@@ -19,6 +20,7 @@ const SERVICE_REGISTRY = {
   [mastodonInfo.key]: mastodonInfo,
   [redditInfo.key]: redditInfo,
   [calendarInfo.key]: calendarInfo,
+  [gmailInfo.key]: gmailInfo,
   [youtubeInfo.key]: youtubeInfo,
   [linkedinInfo.key]: linkedinInfo,
   [jiraInfo.key]: jiraInfo,
@@ -46,6 +48,7 @@ export const SERVICE_READERS = {
   [redditInfo.key]: redditRead,
   [calendarInfo.key]: calendarRead,
   [calendarInfo.dbKey]: calendarRead, // alias: google_calendar -> calendar
+  [gmailInfo.key]: gmailRead,
   [youtubeInfo.key]: youtubeRead,
   [linkedinInfo.key]: linkedinRead,
   [jiraInfo.key]: jiraRead,
@@ -62,6 +65,7 @@ export const SERVICE_CATEGORIES = {
   social:   { name: 'Social',   description: 'Social networks — posts, profiles, timelines', services: ['bluesky', 'mastodon', 'reddit', 'linkedin'], hasWrite: true },
   code:     { name: 'Code',     description: 'Code repos, issues, PRs, projects', services: ['github', 'jira'], hasWrite: true },
   personal: { name: 'Personal', description: 'Health, calendar, and media', services: ['fitbit', 'calendar', 'google_calendar', 'youtube'], hasWrite: true },
+  mail:     { name: 'Mail', description: 'Read and search email', services: ['gmail'], hasWrite: false },
   iot:      { name: 'IoT',      description: 'Smart home and IoT devices', services: ['homeassistant'], hasWrite: true },
   messaging: { name: 'Messaging', description: 'SMS and messaging services', services: ['twilio'], hasWrite: true }
 };

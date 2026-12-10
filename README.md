@@ -38,7 +38,9 @@ Open http://localhost:3050, create a password, add services, create agent API ke
 
 ## Supported Services
 
-GitHub, Bluesky, Mastodon, Reddit, Google Calendar, YouTube, LinkedIn, Jira, Fitbit, Brave Search, Google Search
+GitHub, Bluesky, Mastodon, Reddit, Google Calendar, Gmail (read-only), YouTube, LinkedIn, Jira, Fitbit, Brave Search, Google Search
+
+[Set up Google Calendar and Gmail with your own OAuth client](docs/self-hosting.md#google-calendar-and-gmail).
 
 ## Features
 
