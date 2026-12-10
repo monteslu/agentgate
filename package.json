@@ -52,7 +52,7 @@
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^11.0.0",
     "cookie-parser": "^1.4.7",
-    "express": "^4.18.2",
+    "express": "^4.22.3",
     "hsync": "^0.33.0",
     "nanoid": "^5.1.16",
     "socket.io": "^4.8.3",
@@ -60,9 +60,6 @@
     "terminal-kit": "^3.1.2",
     "zod": "^4.6.7",
     "ejs": "^3.1.10"
-  },
-  "overrides": {
-    "qs": "^6.16.1"
   },
   "devDependencies": {
     "eslint": "^9.0.0",
