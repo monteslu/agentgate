@@ -75,6 +75,7 @@ db.exec(`
     service TEXT NOT NULL,
     name TEXT NOT NULL,
     credentials TEXT NOT NULL,
+    grant_version TEXT NOT NULL DEFAULT '',
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(service, name)
@@ -624,6 +625,13 @@ try {
   }
 }
 
+// Existing credentials keep their current contents; the version changes on replacement only.
+db.transaction(() => {
+  if (!db.prepare('PRAGMA table_info(service_accounts)').all().some(col => col.name === 'grant_version')) {
+    db.exec("ALTER TABLE service_accounts ADD COLUMN grant_version TEXT NOT NULL DEFAULT ''");
+  }
+}).immediate();
+
 // API Keys
 
 // Check if an agent name already exists (case-insensitive)
@@ -862,15 +870,43 @@ export async function validateApiKey(key) {
 }
 
 // Service Accounts
-export function setAccountCredentials(service, name, credentials) {
+function clearGmailAccess(service, name) {
+  if (service !== 'gmail') return;
+  db.prepare('DELETE FROM service_access WHERE service = ? AND account_name = ?').run(service, name);
+  db.prepare('DELETE FROM service_agent_access WHERE service = ? AND account_name = ?').run(service, name);
+}
+
+const replaceAccountCredentials = db.transaction((service, name, credentials, expectedVersion) => {
+  if (expectedVersion !== undefined && (getAccountGrant(service, name)?.version ?? null) !== expectedVersion) return false;
   const json = JSON.stringify(credentials);
+  // An alias is not a mailbox identity. Never transfer approvals to a fresh Gmail grant.
+  clearGmailAccess(service, name);
   db.prepare(`
-    INSERT INTO service_accounts (service, name, credentials)
-    VALUES (?, ?, ?)
+    INSERT INTO service_accounts (service, name, credentials, grant_version)
+    VALUES (?, ?, ?, lower(hex(randomblob(16))))
     ON CONFLICT(service, name) DO UPDATE SET
       credentials = excluded.credentials,
+      grant_version = excluded.grant_version,
       updated_at = CURRENT_TIMESTAMP
   `).run(service, name, json);
+  return true;
+});
+
+export function setAccountCredentials(service, name, credentials, expectedVersion) {
+  return replaceAccountCredentials.immediate(service, name, credentials, expectedVersion);
+}
+
+export function getAccountGrant(service, name) {
+  const row = db.prepare('SELECT grant_version, credentials FROM service_accounts WHERE service = ? AND name = ?').get(service, name);
+  return row ? { version: row.grant_version, credentials: JSON.parse(row.credentials), serialized: row.credentials } : null;
+}
+
+// Token cache writes do not replace the grant or reset its access policy.
+export function updateAccountTokenCache(service, name, previous, credentials) {
+  return db.prepare(`
+    UPDATE service_accounts SET credentials = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE service = ? AND name = ? AND grant_version = ? AND credentials = ?
+  `).run(JSON.stringify(credentials), service, name, previous.version, previous.serialized).changes === 1;
 }
 
 export function getAccountCredentials(service, name) {
@@ -906,12 +942,23 @@ export function listAccounts(service) {
   });
 }
 
-export function deleteAccount(service, name) {
+const deleteAccountWithAccess = db.transaction((service, name) => {
+  clearGmailAccess(service, name);
   return db.prepare('DELETE FROM service_accounts WHERE service = ? AND name = ?').run(service, name);
+});
+
+export function deleteAccount(service, name) {
+  return deleteAccountWithAccess.immediate(service, name);
 }
 
-export function deleteAccountById(id) {
+const deleteAccountByIdWithAccess = db.transaction(id => {
+  const row = db.prepare('SELECT service, name FROM service_accounts WHERE id = ?').get(id);
+  if (row) clearGmailAccess(row.service, row.name);
   return db.prepare('DELETE FROM service_accounts WHERE id = ?').run(id);
+});
+
+export function deleteAccountById(id) {
+  return deleteAccountByIdWithAccess.immediate(id);
 }
 
 export function getAccountById(id) {
@@ -1935,6 +1982,10 @@ export function getMementoAgents() {
 // Service Access Control
 // ============================================
 
+function defaultServiceAccessMode(service) {
+  return service === 'gmail' ? 'allowlist' : 'all';
+}
+
 // Get access config for a service/account
 export function getServiceAccess(service, accountName) {
   const row = db.prepare(`
@@ -1950,7 +2001,7 @@ export function getServiceAccess(service, accountName) {
   return {
     service,
     account_name: accountName,
-    access_mode: row?.access_mode || 'all',
+    access_mode: row?.access_mode || defaultServiceAccessMode(service),
     updated_at: row?.updated_at || null,
     agents: agents.map(a => ({ name: a.agent_name, allowed: !!a.allowed, bypass_auth: !!a.bypass_auth }))
   };
@@ -2009,6 +2060,30 @@ export function setServiceAgents(service, accountName, agents) {
 
 // Check if an agent has access to a service/account
 export function checkServiceAccess(service, accountName, agentName) {
+  const result = checkStoredServiceAccess(service, accountName, agentName);
+  // Both Calendar names reach the same grant. Honor restrictions recorded under either name.
+  if (result.allowed && (service === 'calendar' || service === 'google_calendar')) {
+    const alias = service === 'calendar' ? 'google_calendar' : 'calendar';
+    const aliasResult = checkStoredServiceAccess(alias, accountName, agentName);
+    if (!aliasResult.allowed) return aliasResult;
+  }
+  return result;
+}
+
+const checkGmailReadAccess = db.transaction((accountName, agentName) => {
+  const access = checkServiceAccess('gmail', accountName, agentName);
+  if (!access.allowed) return access;
+  // Grant replacement and ACL reset are atomic; observe both in the same snapshot.
+  const version = db.prepare('SELECT grant_version FROM service_accounts WHERE service = ? AND name = ?')
+    .get('gmail', accountName)?.grant_version;
+  return version ? { ...access, grantVersion: version } : { allowed: false, reason: 'missing_grant' };
+});
+
+export function checkServiceReadAccess(service, accountName, agentName) {
+  return service === 'gmail' ? checkGmailReadAccess(accountName, agentName) : checkServiceAccess(service, accountName, agentName);
+}
+
+function checkStoredServiceAccess(service, accountName, agentName) {
   const access = getServiceAccess(service, accountName);
 
   // Find agent in the list
@@ -2109,7 +2184,7 @@ export function listServicesWithAccess() {
 
   return accounts.map(acc => {
     const key = `${acc.service}:${acc.account_name}`;
-    const mode = accessMap.get(key) || 'all';
+    const mode = accessMap.get(key) || defaultServiceAccessMode(acc.service);
     const agentCount = countMap.get(key) || 0;
     return {
       service: acc.service,
@@ -2154,7 +2229,7 @@ export function getAgentServiceAccess(agentName) {
   const result = [];
   for (const acc of accounts) {
     const key = `${acc.service}:${acc.account_name}`;
-    const accessMode = modeMap.get(key) || 'all';
+    const accessMode = modeMap.get(key) || defaultServiceAccessMode(acc.service);
     const agentEntry = agentMap.get(key);
 
     // Check access based on mode

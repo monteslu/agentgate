@@ -3,7 +3,7 @@ import { jest } from '@jest/globals';
 // Mock dependencies before importing
 jest.unstable_mockModule('../src/lib/db.js', () => ({
   validateApiKey: jest.fn(),
-  checkServiceAccess: jest.fn(() => ({ allowed: true })),
+  checkServiceReadAccess: jest.fn(() => ({ allowed: true })),
   checkBypassAuth: jest.fn(),
   createQueueEntry: jest.fn(() => ({ id: 42, status: 'pending' })),
   markAutoApproved: jest.fn(),
@@ -27,7 +27,7 @@ jest.unstable_mockModule('../src/lib/socketManager.js', () => ({
 
 const db = await import('../src/lib/db.js');
 const executor = await import('../src/lib/queueExecutor.js');
-const { writeProxy } = await import('../src/lib/middleware.js');
+const { serviceAccessCheck, writeProxy } = await import('../src/lib/middleware.js');
 
 function mockReq(method, path, body = {}) {
   return {
@@ -163,5 +163,23 @@ describe('writeProxy middleware', () => {
 
     expect(res.statusCode).toBe(202);
     expect(db.createQueueEntry).toHaveBeenCalled();
+  });
+
+  it.each([false, true])('uses the same existing account name in ACL and dispatch (bypass=%s)', async (bypass) => {
+    const name = 'Team 100% / Café';
+    const req = mockReq('POST', `/${encodeURIComponent(name)}/repos/test/issues`);
+    const res = mockRes();
+    db.checkBypassAuth.mockReturnValue(bypass);
+    // Stop before upstream dispatch: only the account used for token selection matters here.
+    executor.getAccessToken.mockResolvedValue(null);
+
+    await serviceAccessCheck('github')(req, res, () => middleware(req, res, jest.fn()));
+
+    expect(db.checkServiceReadAccess).toHaveBeenCalledWith('github', name, 'TestAgent');
+    expect(db.getAccountCredentials).toHaveBeenCalledWith('github', name);
+    expect(db.checkBypassAuth).toHaveBeenCalledWith('github', name, 'TestAgent');
+    expect(db.createQueueEntry).toHaveBeenCalledWith('github', name, [expect.objectContaining({ path: '/repos/test/issues' })], expect.any(String), 'TestAgent');
+    if (bypass) expect(executor.getAccessToken).toHaveBeenCalledWith('github', name);
+    expect(res.statusCode).toBe(bypass ? 502 : 202);
   });
 });

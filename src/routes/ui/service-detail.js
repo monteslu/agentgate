@@ -10,7 +10,7 @@ import {
   setBypassAuth
 } from '../../lib/db.js';
 import { getServiceInfo } from '../../lib/serviceRegistry.js';
-import { escapeHtml, renderAvatar } from './shared.js';
+import { escapeHtml, renderAvatar, requireAdminOrigin } from './shared.js';
 import { getServiceModule, services } from './services.js';
 import { renderPage } from '../../lib/render.js';
 
@@ -62,9 +62,10 @@ router.get('/:id', (req, res) => {
 
   // Build credential fields
   const creds = account.credentials || {};
+  const google = Boolean(serviceModule?.googleOAuth);
   const credFields = Object.keys(creds).map(key => {
     const value = creds[key];
-    const masked = typeof value === 'string' && value.length > 8
+    const masked = !google && typeof value === 'string' && value.length > 8
       ? value.substring(0, 4) + '••••••••' + value.substring(value.length - 4)
       : '••••••••';
     return { key, masked };
@@ -82,6 +83,7 @@ router.get('/:id', (req, res) => {
     icon,
     credFields,
     retryRoute,
+    readOnly: account.service === 'gmail',
     escapeHtml,
     renderAvatar
   });
@@ -98,7 +100,7 @@ router.post('/:id/delete', (req, res) => {
 });
 
 // POST /ui/services/:id/access/mode - Update access mode
-router.post('/:id/access/mode', (req, res) => {
+router.post('/:id/access/mode', requireAdminOrigin, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const { mode } = req.body;
   const wantsJson = req.headers.accept?.includes('application/json');
@@ -123,7 +125,7 @@ router.post('/:id/access/mode', (req, res) => {
 });
 
 // POST /ui/services/:id/access/agent/:agentName - Toggle agent access
-router.post('/:id/access/agent/:agentName', (req, res) => {
+router.post('/:id/access/agent/:agentName', requireAdminOrigin, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const { agentName } = req.params;
   const { allowed, bypass_auth } = req.body;
@@ -143,7 +145,7 @@ router.post('/:id/access/agent/:agentName', (req, res) => {
 });
 
 // POST /ui/services/:id/access/agent/:agentName/bypass - Toggle bypass
-router.post('/:id/access/agent/:agentName/bypass', (req, res) => {
+router.post('/:id/access/agent/:agentName/bypass', requireAdminOrigin, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const { agentName } = req.params;
   const { enabled } = req.body;
@@ -185,6 +187,7 @@ function getRetryRoute(serviceName) {
   const routes = {
     youtube: '/ui/youtube/retry',
     google_calendar: '/ui/google/retry',
+    gmail: '/ui/gmail/retry',
     fitbit: '/ui/fitbit/retry',
     linkedin: '/ui/linkedin/retry',
     reddit: '/ui/reddit/retry',
@@ -268,16 +271,8 @@ function getServiceFormFields(serviceName) {
         <p class="help">Create an app at <a href="https://www.reddit.com/prefs/apps" target="_blank">reddit.com/prefs/apps</a></p>
       </div>`,
 
-    google_calendar: `
-      <div class="form-group">
-        <label>Client ID</label>
-        <input type="text" name="clientId" placeholder="xxxxx.apps.googleusercontent.com" required autocomplete="off">
-      </div>
-      <div class="form-group">
-        <label>Client Secret</label>
-        <input type="password" name="clientSecret" placeholder="Your client secret" required autocomplete="off">
-        <p class="help">Enable Google Calendar API at <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Google Cloud Console</a></p>
-      </div>`,
+    google_calendar: '<p class="help">Authorize Calendar read-only with your <a href="/ui/google/client">shared Google OAuth client</a>.</p>',
+    gmail: '<p class="help">Authorize Gmail read-only with your <a href="/ui/google/client">shared Google OAuth client</a>. After connecting, choose which agents can read this mailbox from its Details page.</p>',
 
     youtube: `
       <div class="form-group">

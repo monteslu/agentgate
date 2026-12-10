@@ -1,6 +1,7 @@
 import { getAccountCredentials, setAccountCredentials, updateQueueStatus, getQueueEntry } from './db.js';
 import { notifyAgentQueueStatus } from './agentNotifier.js';
 import { getForwardableHeaders, mergeHeaders } from './headerUtils.js';
+import { getGoogleAccessToken } from './googleOAuth.js';
 
 // Service base URLs
 const SERVICE_URLS = {
@@ -20,6 +21,9 @@ const SERVICE_URLS = {
 
 // Get access token for a service, refreshing if needed
 export async function getAccessToken(service, accountName) {
+  if (service === 'calendar' || service === 'google_calendar') {
+    return getGoogleAccessToken('google_calendar', accountName);
+  }
   const creds = getAccountCredentials(service, accountName);
   if (!creds) return null;
 
@@ -33,9 +37,6 @@ export async function getAccessToken(service, accountName) {
   case 'reddit':
     return await getOAuthToken(accountName, creds, 'reddit', refreshRedditToken);
 
-  case 'calendar':
-  case 'google_calendar':
-    return await getOAuthToken(accountName, creds, 'google_calendar', refreshGoogleToken);
 
   case 'youtube':
     return await getOAuthToken(accountName, creds, 'youtube', refreshGoogleToken);
@@ -110,7 +111,7 @@ async function getBlueskyToken(accountName, creds) {
   }
 }
 
-// Refresh Google OAuth token (Calendar/YouTube)
+// Refresh YouTube OAuth token
 async function refreshGoogleToken(accountName, creds, service) {
   try {
     const response = await fetch('https://oauth2.googleapis.com/token', {

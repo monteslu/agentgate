@@ -42,7 +42,7 @@
         <span class="help-hint" title="All agents: every agent can access this service. Allowlist only: only agents checked below have access. No agents: nobody can access this service.">?</span>
       </div>
     </div>
-    <p class="help">Control which agents can access this service and whether they can bypass the approval queue.</p>
+    <p class="help"><%= readOnly ? 'Control which agents can read this mailbox. Gmail does not support writes.' : 'Control which agents can access this service and whether they can bypass the approval queue.' %></p>
 
     <% if (agents.length === 0) { %>
       <div class="no-agents">
@@ -55,7 +55,7 @@
           <tr>
             <th>Agent</th>
             <th>Access</th>
-            <th>Bypass Queue <span class="help-hint" title="CAUTION: When enabled, this agent's write requests (POST/PUT/DELETE) execute immediately without admin approval. Only enable for agents you fully trust with unsupervised access.">?</span></th>
+            <% if (!readOnly) { %><th>Bypass Queue <span class="help-hint" title="CAUTION: When enabled, this agent's write requests (POST/PUT/DELETE) execute immediately without admin approval. Only enable for agents you fully trust with unsupervised access.">?</span></th><% } %>
           </tr>
         </thead>
         <tbody>
@@ -78,13 +78,13 @@
                   <span class="toggle-slider"></span>
                 </label>
               </td>
-              <td>
+              <% if (!readOnly) { %><td>
                 <label class="toggle <%= !isAllowed ? 'disabled' : '' %>">
                   <input type="checkbox" class="bypass-toggle" <%= hasBypass ? 'checked' : '' %> <%= !isAllowed ? 'disabled' : '' %> autocomplete="off">
                   <span class="toggle-slider bypass"></span>
                 </label>
                 <% if (hasBypass) { %><span class="bypass-badge">⚡ Bypass</span><% } %>
-              </td>
+              </td><% } %>
             </tr>
           <% }); %>
         </tbody>

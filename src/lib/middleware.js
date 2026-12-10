@@ -1,5 +1,5 @@
 import bcrypt from 'bcrypt';
-import { validateApiKey, checkServiceAccess, checkBypassAuth, createQueueEntry, markAutoApproved, updateQueueStatus, getAccountCredentials, getSidecarSecretHash } from './db.js';
+import { validateApiKey, checkServiceReadAccess, checkBypassAuth, createQueueEntry, markAutoApproved, updateQueueStatus, getAccountCredentials, getSidecarSecretHash } from './db.js';
 import { getAccessToken, buildUrl, buildHeaders } from './queueExecutor.js';
 import { emitCountUpdate } from './socketManager.js';
 import { checkAuthBackoff, recordAuthFailure, clearAuthFailures } from './rateLimiter.js';
@@ -46,6 +46,12 @@ export function readOnlyEnforce(req, res, next) {
   next();
 }
 
+// Match Express route parameter decoding: split the raw path first, then decode once.
+function parseServicePath(path) {
+  const [segment, ...upstreamSegments] = path.split('/').filter(Boolean);
+  return { accountName: segment ? decodeURIComponent(segment) : null, upstreamSegments };
+}
+
 // Transparent write proxy middleware factory
 // GET requests pass through to service routes; write requests are either
 // executed immediately (bypass) or queued for approval (202 Accepted).
@@ -57,9 +63,12 @@ export function writeProxy(serviceName) {
       return next();
     }
 
-    // Extract account name from path (first segment)
-    const pathSegments = req.path.split('/').filter(Boolean);
-    const accountName = pathSegments[0];
+    let accountName, upstreamSegments;
+    try {
+      ({ accountName, upstreamSegments } = parseServicePath(req.path));
+    } catch {
+      return res.status(400).json({ error: 'Invalid account name encoding' });
+    }
     if (!accountName) {
       return res.status(400).json({ error: 'Missing account name in path' });
     }
@@ -76,7 +85,7 @@ export function writeProxy(serviceName) {
     }
 
     // Build the upstream path (everything after the account name)
-    const upstreamPath = '/' + pathSegments.slice(1).join('/');
+    const upstreamPath = '/' + upstreamSegments.join('/');
 
     const hasBypass = checkBypassAuth(serviceName, accountName, agentName);
 
@@ -207,24 +216,26 @@ export async function sidecarSecretCheck(req, res, next) {
 // Checks if the agent has access to the requested service/account
 export function serviceAccessCheck(serviceName) {
   return (req, res, next) => {
-    const pathSegments = req.path.split('/').filter(Boolean);
-    const accountName = pathSegments[0];
-    if (!accountName) {
-      return next();
+    let accountName;
+    try {
+      ({ accountName } = parseServicePath(req.path));
+    } catch {
+      return res.status(400).json({ error: 'Invalid account name encoding' });
     }
-
+    if (!accountName) return next();
     const agentName = req.apiKeyInfo?.name;
     if (!agentName) {
       return next();
     }
 
-    const access = checkServiceAccess(serviceName, accountName, agentName);
+    const access = checkServiceReadAccess(serviceName, accountName, agentName);
     if (!access.allowed) {
       return res.status(403).json({
         error: `Agent '${agentName}' does not have access to service '${serviceName}/${accountName}'`,
         reason: access.reason
       });
     }
+    if (serviceName === 'gmail') req.gmailReadGrant = { accountName, version: access.grantVersion };
     next();
   };
 }

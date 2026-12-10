@@ -9,7 +9,7 @@ import {
   setBypassAuth,
   checkBypassAuth
 } from '../../lib/db.js';
-import { escapeHtml, renderAvatar } from './shared.js';
+import { escapeHtml, renderAvatar, requireAdminOrigin } from './shared.js';
 import { renderPage } from '../../lib/render.js';
 
 const router = Router();
@@ -33,7 +33,7 @@ router.get('/', (req, res) => {
 });
 
 // Update access mode for a service
-router.post('/:service/:account/mode', (req, res) => {
+router.post('/:service/:account/mode', requireAdminOrigin, (req, res) => {
   const { service, account } = req.params;
   const { mode } = req.body;
   const wantsJson = req.headers.accept?.includes('application/json');
@@ -53,7 +53,7 @@ router.post('/:service/:account/mode', (req, res) => {
 });
 
 // Toggle agent access for a service
-router.post('/:service/:account/agent/:agentName', (req, res) => {
+router.post('/:service/:account/agent/:agentName', requireAdminOrigin, (req, res) => {
   const { service, account, agentName } = req.params;
   const { allowed, bypass_auth } = req.body;
   const wantsJson = req.headers.accept?.includes('application/json');
@@ -67,7 +67,7 @@ router.post('/:service/:account/agent/:agentName', (req, res) => {
 });
 
 // Toggle bypass_auth for an agent
-router.post('/:service/:account/agent/:agentName/bypass', (req, res) => {
+router.post('/:service/:account/agent/:agentName/bypass', requireAdminOrigin, (req, res) => {
   const { service, account, agentName } = req.params;
   const { enabled } = req.body;
   const wantsJson = req.headers.accept?.includes('application/json');

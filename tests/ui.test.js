@@ -31,7 +31,10 @@ jest.unstable_mockModule('../src/lib/db.js', () => ({
   // Account/Service functions
   getAccountsByService: jest.fn(() => ({})),
   getAccountCredentials: jest.fn(),
+  getAccountGrant: jest.fn(),
   setAccountCredentials: jest.fn(),
+  updateAccountTokenCache: jest.fn(),
+  default: {},
   deleteAccount: jest.fn(),
   deleteAccountById: jest.fn(),
   getAccountById: jest.fn(),
@@ -523,6 +526,7 @@ describe('UI Routes Integration', () => {
 
       it('updates access mode (redirect response)', async () => {
         const res = await authenticatedRequest('post', '/ui/access/github/test/mode')
+          .set('Sec-Fetch-Site', 'same-origin')
           .type('form')
           .send({ mode: 'allowlist' });
         

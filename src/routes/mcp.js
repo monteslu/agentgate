@@ -23,7 +23,7 @@ import {
   listAccessibleServices
 } from '../services/serviceService.js';
 import {
-  checkServiceAccess,
+  checkServiceReadAccess,
   getMessagesForAgent,
   getMessagingMode,
   getApiKeyByName,
@@ -430,7 +430,7 @@ function createMCPServer(agentName) {
       .join(', ');
 
     const actions = catInfo.hasWrite ? ['read', 'write'] : ['read'];
-    const actionDesc = catInfo.hasWrite ? 'Read and write' : 'Search';
+    const actionDesc = catInfo.hasWrite ? 'Read and write' : 'Read';
     const serviceNames = [...new Set(categoryServices.map(svc => svc.service))].join(', ');
 
     const schemaFields = {
@@ -869,7 +869,7 @@ async function handleServiceRead(agentName, args) {
     return toolError('service, account, and path are required for read');
   }
 
-  const access = checkServiceAccess(service, account, agentName);
+  const access = checkServiceReadAccess(service, account, agentName);
   if (!access.allowed) {
     return toolError(`Access denied to ${service}/${account}: ${access.reason} (agent: ${agentName})`);
   }
@@ -886,7 +886,7 @@ async function handleServiceRead(agentName, args) {
 
     const agent = getApiKeyByName(agentName);
     const raw = args.raw !== undefined ? !!args.raw : !!(agent?.raw_results);
-    const result = await reader(account, pathPart, { query, raw });
+    const result = await reader(account, pathPart, { query, raw, expectedGrantVersion: access.grantVersion });
 
     if (result.status >= 400) {
       return toolError(`Service returned ${result.status}: ${JSON.stringify(result.data)}`);
