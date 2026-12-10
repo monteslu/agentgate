@@ -11,7 +11,7 @@ jest.unstable_mockModule('../src/lib/db.js', () => ({
   hasAdminPassword: jest.fn(() => true),
   getSetting: jest.fn(),
   getPendingQueueCount: jest.fn(() => 0),
-  checkServiceAccess: jest.fn(() => ({ allowed: true })),
+  checkServiceReadAccess: jest.fn(() => ({ allowed: true })),
   checkBypassAuth: jest.fn(() => false),
   createQueueEntry: jest.fn(() => ({ id: 1 })),
   markAutoApproved: jest.fn(),
